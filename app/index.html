@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="lt"><head><meta charset="utf-8"><title>Spotify be užsklandos</title>
+<style>
+html,body{margin:0;height:100%;background:#10130f;color:#f3f1ea;font-family:"SamsungOne","Helvetica Neue",Arial,sans-serif}
+body{display:flex;flex-direction:column;justify-content:center;padding:0 140px;box-sizing:border-box}
+h1{font-size:84px;line-height:1.05;margin:0 0 28px;font-weight:700}
+p{font-size:34px;line-height:1.45;margin:0 0 56px;max-width:1200px;color:#c9c8bf}
+button{align-self:flex-start;font:inherit;font-size:36px;font-weight:700;padding:26px 48px;border:0;background:#f3f1ea;color:#10130f;outline:6px solid #3fa35b;outline-offset:6px}
+</style></head><body>
+<h1 id="a">Jungiuosi…</h1><p id="t"></p><button id="m" autofocus>Palauk</button>
+<script>
+var A=document.getElementById('a'),T=document.getElementById('t'),M=document.getElementById('m'),kelias='/jungiklis';
+function rodyk(s){
+  if(s.ijungta&&!s.leista){A.textContent='Reikia leidimo';T.textContent=s.atmesta?'Leidimas nebuvo duotas. Paspausk OK ir pasirink „Allow“.':'Televizoriaus lange pasirink „Allow“. To reikia tik vieną kartą.';M.textContent='Klausti dar kartą';kelias='/leidimas';return}
+  kelias='/jungiklis';
+  A.textContent=s.ijungta?'Užsklanda sustabdyta':'Užsklanda veikia';
+  T.textContent=s.ijungta?'Kol ekrane atidarytas Spotify, užsklanda neįsijungs. Spausk Home ir atidaryk Spotify.':'Užsklanda įsijungs kaip įprastai, po maždaug 2 minučių.';
+  if(s.klaida)T.textContent+=' Paskutinė klaida: '+s.klaida;
+  M.textContent=s.ijungta?'Leisti užsklandą':'Sustabdyti užsklandą';
+}
+function klausk(metodas,k){var x=new XMLHttpRequest();x.open(metodas,'http://127.0.0.1:8097'+k);x.onload=function(){try{rodyk(JSON.parse(x.responseText))}catch(e){}};
+x.onerror=function(){A.textContent='Tarnyba dar nepasileido';T.textContent='Palauk kelias sekundes. Jei nepasikeis, uždaryk ir vėl atidaryk TizenBrew.'};x.send()}
+M.onclick=function(){klausk('POST',kelias)};
+document.addEventListener('keydown',function(e){if(e.keyCode===13){e.preventDefault();M.click()}else if(e.keyCode===10009){history.back()}});
+M.focus();klausk('GET','/');setInterval(function(){klausk('GET','/')},3000);
+</script></body></html>
