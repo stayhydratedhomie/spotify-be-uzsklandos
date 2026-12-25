@@ -4,31 +4,31 @@
  * prasideda is naujo. Tik ES5 ir Node moduliai, nes televizoriaus Node senas. */
 (function () {
   'use strict';
-  var http = require('http'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), os = require('os');
+  var http = require('http'), net = require('net'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), os = require('os');
 
   var env = (typeof process !== 'undefined' && process.env) || {};
   var TV = env.TV_HOST || '127.0.0.1';
   var VARDAS = env.TV_NAME || 'Spotify be uzsklandos';
   var FAILAS = env.TV_HOST ? '.busena.json' : '/home/owner/share/spotify-be-uzsklandos.json';
-  var SPOTIFY = '3201606009684', MYGTUKAS = 'KEY_GREEN', PORTAS = 8098, VERSIJA = '1.0.2';
+  var SPOTIFY = '3201606009684', MYGTUKAS = 'KEY_GREEN', PORTAS = 8099, VERSIJA = '1.0.3';
   var KAS = 45 * 1000, RIBA = 6 * 3600 * 1000;
 
-  var b = { ijungta: true, token: '', adresas: '' };
+  var b = { ijungta: true, token: '', adresas: '', prievadas: 0 };
   try {
     var s = JSON.parse(fs.readFileSync(FAILAS, 'utf8'));
-    b.ijungta = s.ijungta !== false; b.token = s.token || ''; b.adresas = s.adresas || '';
+    b.ijungta = s.ijungta !== false; b.token = s.token || ''; b.adresas = s.prievadas ? s.adresas : ''; b.prievadas = s.prievadas || 0;
   } catch (e) { /* pirmas paleidimas */ }
   function saugoti() { try { fs.writeFileSync(FAILAS, JSON.stringify(b)); } catch (e) { klaida = 'Nepavyko issaugoti: ' + e.message; } }
 
-  var klaida = '', leista = !!b.token, atmesta = false, spotify = false, nuo = 0, paskutinis = 0, siunciama = false, prasoma = false, naujas = '';
+  var laikrodis, klaida = '', leista = !!b.prievadas, atmesta = false, spotify = false, nuo = 0, paskutinis = 0, siunciama = false, prasoma = false;
 
-  /* Vietinis adresas, o jei per ji leidimo neduoda, televizoriaus adresas namu tinkle. */
+  /* Is paties televizoriaus veikia nesifruotas 8001 prievadas; 8002 lieka atsargai. */
   function adresai() {
     var a = [TV], n = os.networkInterfaces();
     Object.keys(n).forEach(function (k) {
       n[k].forEach(function (i) { if ((i.family === 'IPv4' || i.family === 4) && !i.internal && a.indexOf(i.address) < 0) a.push(i.address); });
     });
-    return a;
+    return a.map(function (x) { return { a: x, p: 8001 }; }).concat(a.map(function (x) { return { a: x, p: 8002 }; }));
   }
 
   function arSpotify(cb) {
@@ -51,17 +51,18 @@
   }
 
   /* Prisijungia kaip pultelis; jei mygtukas nurodytas, ji paspaudzia. */
-  function pultelis(mygtukas, laukti, cb, adresas) {
+  function pultelis(mygtukas, laukti, cb, kur) {
     if (siunciama) return cb('uzimta');
     siunciama = true;
-    adresas = adresas || b.adresas || TV;
+    kur = kur || { a: b.adresas || TV, p: b.prievadas || 8001 };
     var baigta = false, buf = Buffer.alloc(0), prisijungta = false, laikas;
     var kelias = '/api/v2/channels/samsung.remote.control?name=' + encodeURIComponent(Buffer.from(VARDAS, 'utf8').toString('base64')) +
-      (b.token ? '&token=' + encodeURIComponent(b.token) : '');
-    var l = tls.connect({ host: adresas, port: 8002, rejectUnauthorized: false }, function () {
-      l.write('GET ' + kelias + ' HTTP/1.1\r\nHost: ' + adresas + ':8002\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ' +
+      (b.token && kur.p === 8002 ? '&token=' + encodeURIComponent(b.token) : '');
+    var l = kur.p === 8002 ? tls.connect({ host: kur.a, port: 8002, rejectUnauthorized: false }, pradzia) : net.connect({ host: kur.a, port: kur.p }, pradzia);
+    function pradzia() {
+      l.write('GET ' + kelias + ' HTTP/1.1\r\nHost: ' + kur.a + ':' + kur.p + '\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ' +
         crypto.randomBytes(16).toString('base64') + '\r\nSec-WebSocket-Version: 13\r\n\r\n');
-    });
+    }
     function pabaiga(k) {
       if (baigta) return;
       baigta = true; siunciama = false; clearTimeout(laikas);
@@ -91,11 +92,11 @@
     });
     function zinute(t) {
       var m; try { m = JSON.parse(t); } catch (e) { return; }
-      if (m.event === 'ms.channel.unauthorized') { b.token = ''; leista = false; saugoti(); return pabaiga('Leidimas neduotas'); }
+      if (m.event === 'ms.channel.unauthorized') { b.token = ''; b.prievadas = 0; leista = false; saugoti(); return pabaiga('Leidimas neduotas'); }
       if (m.event === 'ms.channel.timeOut') { return pabaiga('Leidimo langas uzsidare'); }
       if (m.event !== 'ms.channel.connect') return;
       if (m.data && m.data.token && String(m.data.token) !== b.token) b.token = String(m.data.token);
-      if (!leista || b.adresas !== adresas) { b.adresas = adresas; saugoti(); }
+      if (!leista || b.adresas !== kur.a || b.prievadas !== kur.p) { b.adresas = kur.a; b.prievadas = kur.p; saugoti(); }
       leista = true; atmesta = false;
       if (!mygtukas) return pabaiga('');
       l.write(kadras(1, JSON.stringify({ method: 'ms.remote.control', params: { Cmd: 'Click', DataOfCmd: mygtukas, Option: 'false', TypeOfRemote: 'SendRemoteKey' } })));
@@ -106,15 +107,13 @@
   function leidimas() {
     if (prasoma || leista) return;
     if (siunciama) { setTimeout(leidimas, 500); return; }
-    var a = adresai(), kl = [], raktas = b.token;
+    var a = adresai(), kl = [];
     prasoma = true; atmesta = false;
     (function kitas(i) {
-      if (naujas) { b.token = naujas; naujas = ''; prasoma = false; return leidimas(); }
-      if (i >= a.length) { prasoma = false; atmesta = true; b.token = ''; klaida = kl.join('; '); return; }
-      b.token = raktas;
-      pultelis('', raktas ? 10000 : 30000, function (k) {
-        if (!k) { prasoma = false; naujas = ''; klaida = ''; ciklas(); return; }
-        kl.push(a[i] + ': ' + k); kitas(i + 1);
+      if (i >= a.length) { prasoma = false; atmesta = true; klaida = kl.join('; '); return; }
+      pultelis('', 35000, function (k) {
+        if (!k) { prasoma = false; klaida = ''; ciklas(); return; }
+        kl.push(a[i].a + ':' + a[i].p + ' ' + k); kitas(i + 1);
       }, a[i]);
     })(0);
   }
@@ -131,22 +130,14 @@
   }
 
   function busena() {
-    return JSON.stringify({ ijungta: b.ijungta, leista: leista, atmesta: atmesta, spotify: spotify, paskutinis: paskutinis, klaida: klaida, versija: VERSIJA });
+    return JSON.stringify({ ijungta: b.ijungta, leista: leista, atmesta: atmesta, spotify: spotify, paskutinis: paskutinis, klaida: klaida, versija: VERSIJA, prievadas: b.prievadas });
   }
 
-  /* Is namu tinklo pasiekiama tik tol, kol nera leidimo: tada galima perduoti rakta. */
+  /* Is namu tinklo galima tik perskaityti busena; keisti galima tik is televizoriaus. */
   var srv = http.createServer(function (req, res) {
     var vietinis = /^(::ffff:)?127\.0\.0\.1$/.test(req.socket.remoteAddress || '');
-    if (!vietinis && leista) { res.writeHead(403); return res.end(); }
-    if (req.method === 'POST' && req.url === '/raktas' && !leista) {
-      var t = '';
-      req.on('data', function (d) { t += d; if (t.length > 64) req.destroy(); });
-      req.on('end', function () {
-        if (/^[0-9]{4,20}$/.test(t)) { naujas = t; if (!prasoma) { b.token = t; naujas = ''; leidimas(); } }
-        res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(busena());
-      });
-      return;
-    }
+    if (!vietinis && req.method !== 'GET') { res.writeHead(403); return res.end(); }
+    if (req.method === 'POST' && req.url === '/baigti') { clearInterval(laikrodis); b.ijungta = false; leista = false; res.end(); srv.close(); return; }
     if (req.method === 'POST' && req.url === '/jungiklis') { b.ijungta = !b.ijungta; nuo = 0; saugoti(); if (b.ijungta && !leista) leidimas(); }
     else if (req.method === 'POST' && req.url === '/leidimas') { leidimas(); }
     res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
@@ -155,6 +146,6 @@
   srv.on('error', function () { /* kita kopija jau veikia, sita nieko nedaro */ });
   srv.listen(PORTAS, '0.0.0.0', function () {
     if (!leista) leidimas();
-    setInterval(ciklas, KAS); ciklas();
+    laikrodis = setInterval(ciklas, KAS); ciklas();
   });
 })();
