@@ -9,17 +9,30 @@ button{align-self:flex-start;font:inherit;font-size:36px;font-weight:700;padding
 </style></head><body>
 <h1 id="a">Jungiuosi…</h1><p id="t"></p><button id="m" autofocus>Palauk</button>
 <script>
-var A=document.getElementById('a'),T=document.getElementById('t'),M=document.getElementById('m'),kelias='/jungiklis';
+/* TizenBrew tarnybas laiko atmintyje iki televizoriaus perkrovimo, todel sis langas
+ * pats paprasys paleisti butent savo versija (GitHub zyma), jei veikia ne ta. */
+var V='1.0.2',ADR='http://127.0.0.1:8098',MODULIS='gh/stayhydratedhomie/spotify-be-uzsklandos@'+V;
+var A=document.getElementById('a'),T=document.getElementById('t'),M=document.getElementById('m'),kelias='/jungiklis',bandyta=0,kada=0;
 function rodyk(s){
-  if(s.ijungta&&!s.leista){A.textContent='Reikia leidimo';T.textContent=s.atmesta?'Televizorius leidimo nedavė. '+(s.klaida||''):'Televizoriaus lange pasirink „Allow“. To reikia tik vieną kartą.';M.textContent='Klausti dar kartą';kelias='/leidimas';return}
-  kelias='/jungiklis';
+  if(s.ijungta&&!s.leista){A.textContent='Reikia leidimo';T.textContent=s.atmesta?'Televizorius leidimo nedavė. '+(s.klaida||''):'Jei atsiras klausimas, pasirink „Allow“. To reikia tik vieną kartą.';M.textContent='Klausti dar kartą';kelias='/leidimas'}
+  else{kelias='/jungiklis';
   A.textContent=s.ijungta?'Užsklanda sustabdyta':'Užsklanda veikia';
   T.textContent=s.ijungta?'Kol ekrane atidarytas Spotify, užsklanda neįsijungs. Spausk Home ir atidaryk Spotify.':'Užsklanda įsijungs kaip įprastai, po maždaug 2 minučių.';
   if(s.klaida)T.textContent+=' Paskutinė klaida: '+s.klaida;
-  M.textContent=s.ijungta?'Leisti užsklandą':'Sustabdyti užsklandą';
+  M.textContent=s.ijungta?'Leisti užsklandą':'Sustabdyti užsklandą'}
+  T.textContent+=' (versija '+s.versija+')';
 }
-function klausk(metodas,k){var x=new XMLHttpRequest();x.open(metodas,'http://127.0.0.1:8097'+k);x.onload=function(){try{rodyk(JSON.parse(x.responseText))}catch(e){}};
-x.onerror=function(){A.textContent='Tarnyba dar nepasileido';T.textContent='Palauk kelias sekundes. Jei nepasikeis, uždaryk ir vėl atidaryk TizenBrew.'};x.send()}
+function paleisk(){
+  if(Date.now()-kada<10000)return;
+  kada=Date.now();bandyta++;
+  A.textContent='Paleidžiu tarnybą…';T.textContent=bandyta>2?'Užtrunka ilgiau nei įprastai (bandymas '+bandyta+'). Patikrink, ar televizorius turi internetą.':'';M.textContent='Palauk';
+  try{var w=new WebSocket('ws://127.0.0.1:8081');
+  w.onopen=function(){w.send(JSON.stringify({type:6,payload:{fullName:MODULIS,serviceFile:'service.js'}}));setTimeout(function(){w.close()},1500)};
+  w.onerror=function(){T.textContent='TizenBrew neatsako. Uždaryk ir vėl atidaryk TizenBrew.'}}catch(e){T.textContent='Klaida: '+e.message}
+}
+function klausk(metodas,k){var x=new XMLHttpRequest();x.open(metodas,ADR+k);x.timeout=4000;
+x.onload=function(){var s;try{s=JSON.parse(x.responseText)}catch(e){return}if(s.versija!==V)return paleisk();bandyta=0;rodyk(s)};
+x.onerror=x.ontimeout=paleisk;x.send()}
 M.onclick=function(){klausk('POST',kelias)};
 document.addEventListener('keydown',function(e){if(e.keyCode===13){e.preventDefault();M.click()}else if(e.keyCode===10009){history.back()}});
 M.focus();klausk('GET','/');setInterval(function(){klausk('GET','/')},3000);

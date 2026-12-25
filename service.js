@@ -10,7 +10,7 @@
   var TV = env.TV_HOST || '127.0.0.1';
   var VARDAS = env.TV_NAME || 'Spotify be uzsklandos';
   var FAILAS = env.TV_HOST ? '.busena.json' : '/home/owner/share/spotify-be-uzsklandos.json';
-  var SPOTIFY = '3201606009684', MYGTUKAS = 'KEY_GREEN', PORTAS = 8097;
+  var SPOTIFY = '3201606009684', MYGTUKAS = 'KEY_GREEN', PORTAS = 8098, VERSIJA = '1.0.2';
   var KAS = 45 * 1000, RIBA = 6 * 3600 * 1000;
 
   var b = { ijungta: true, token: '', adresas: '' };
@@ -131,7 +131,7 @@
   }
 
   function busena() {
-    return JSON.stringify({ ijungta: b.ijungta, leista: leista, atmesta: atmesta, spotify: spotify, paskutinis: paskutinis, klaida: klaida, versija: '1.0.1' });
+    return JSON.stringify({ ijungta: b.ijungta, leista: leista, atmesta: atmesta, spotify: spotify, paskutinis: paskutinis, klaida: klaida, versija: VERSIJA });
   }
 
   /* Is namu tinklo pasiekiama tik tol, kol nera leidimo: tada galima perduoti rakta. */
