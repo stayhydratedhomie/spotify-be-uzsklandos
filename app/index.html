@@ -11,7 +11,7 @@ button{align-self:flex-start;font:inherit;font-size:36px;font-weight:700;padding
 <script>
 var A=document.getElementById('a'),T=document.getElementById('t'),M=document.getElementById('m'),kelias='/jungiklis';
 function rodyk(s){
-  if(s.ijungta&&!s.leista){A.textContent='Reikia leidimo';T.textContent=s.atmesta?'Leidimas nebuvo duotas. Paspausk OK ir pasirink „Allow“.':'Televizoriaus lange pasirink „Allow“. To reikia tik vieną kartą.';M.textContent='Klausti dar kartą';kelias='/leidimas';return}
+  if(s.ijungta&&!s.leista){A.textContent='Reikia leidimo';T.textContent=s.atmesta?'Televizorius leidimo nedavė. '+(s.klaida||''):'Televizoriaus lange pasirink „Allow“. To reikia tik vieną kartą.';M.textContent='Klausti dar kartą';kelias='/leidimas';return}
   kelias='/jungiklis';
   A.textContent=s.ijungta?'Užsklanda sustabdyta':'Užsklanda veikia';
   T.textContent=s.ijungta?'Kol ekrane atidarytas Spotify, užsklanda neįsijungs. Spausk Home ir atidaryk Spotify.':'Užsklanda įsijungs kaip įprastai, po maždaug 2 minučių.';

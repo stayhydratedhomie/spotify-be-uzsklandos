@@ -1,6 +1,6 @@
 {
   "name": "spotify-be-uzsklandos",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Neleidžia Samsung televizoriaus užsklandai įsijungti, kol atidarytas Spotify.",
   "packageType": "app",
   "appName": "Spotify be užsklandos",
