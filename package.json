@@ -1,6 +1,6 @@
 {
   "name": "spotify-be-uzsklandos",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Įdiegia autoriaus programėles į Samsung televizorių tiesiai iš namų tinklo.",
   "packageType": "app",
   "appName": "Spotify be užsklandos",
