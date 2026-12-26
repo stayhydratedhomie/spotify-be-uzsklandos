@@ -1,151 +1,121 @@
-/* Spotify be uzsklandos: TizenBrew tarnyba, veikia paciame televizoriuje.
- * Kol ekrane atidarytas Spotify, kas 45 s nusiuncia zalia pultelio mygtuka.
- * Spotify jo nenaudoja, todel ekrane nieko nesimato, bet uzsklandos laikmatis
- * prasideda is naujo. Tik ES5 ir Node moduliai, nes televizoriaus Node senas. */
+/* Vaizdai: TizenBrew tarnyba, kuri televizoriuje idiegia viena programele (org.vaizdai.tv).
+ * Paketa atsiuncia kompiuteris namu tinkle. Priimamas TIK autoriaus raktu pasirasytas failas,
+ * todel niekas kitas tinkle nieko idiegti negali. Tik ES5, tik Node moduliai. */
 (function () {
   'use strict';
-  var http = require('http'), net = require('net'), tls = require('tls'), crypto = require('crypto'), fs = require('fs'), os = require('os');
+  var http = require('http'), net = require('net'), crypto = require('crypto');
+  var VERSIJA = '1.1.0', PORTAS = 8101, PAKETAS = 'org.vaizdai.tv', RIBA = 30 * 1024 * 1024;
+  var KELIAS = '/home/owner/share/tmp/sdk_tools/vaizdai.tpk';
+  var TV = (typeof process !== 'undefined' && process.env && process.env.SDB_HOST) || '127.0.0.1';
+  var RAKTAS = ['-----BEGIN PUBLIC KEY-----',
+    'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArgyMX6dCEK/OtfctVf/T',
+    'OKvobg0FShUgQG2pIKjN7gMu2zL3rqHNe7unibTx/DNoQT5VLj2V21VrNuIbm11f',
+    'IK0x7lxf9G+0gh+juVak7qc3zjGXBpCG6GGo0cEXMDEuOmvZ9gFRZy/8H2f/iPCy',
+    'iOt7UnqgWAvWkJMOT4yefiOT2FcpzkQBw2bOsgVZZb9NVb8pU4sqBBI3pjhcjAfO',
+    'mkUuVVCFDUyhhd+FmtYoFqeZQJd+7k41T2PH7beZTb3YfR1TwpAJOpv/P7WkJFO6',
+    'Sr6lHKrmwn/kZp+CE1H57no0W1b256026QTcEN/g9O6Wiau3VTt8xLtPhGbmCsE1',
+    '2wIDAQAB',
+    '-----END PUBLIC KEY-----'].join('\n');
+  var busena = 'laukia', zurnalas = '', srv;
 
-  var env = (typeof process !== 'undefined' && process.env) || {};
-  var TV = env.TV_HOST || '127.0.0.1';
-  var VARDAS = env.TV_NAME || 'Spotify be uzsklandos';
-  var FAILAS = env.TV_HOST ? '.busena.json' : '/home/owner/share/spotify-be-uzsklandos.json';
-  var SPOTIFY = '3201606009684', MYGTUKAS = 'KEY_GREEN', PORTAS = 8099, VERSIJA = '1.0.3';
-  var KAS = 45 * 1000, RIBA = 6 * 3600 * 1000;
+  function buf(x, e) { return Buffer.from ? Buffer.from(x, e) : new Buffer(x, e); }
+  function tuscias(n) { return Buffer.alloc ? Buffer.alloc(n) : new Buffer(n); }
+  function rasyk(t) { zurnalas = (zurnalas + t + '\n').slice(-3000); }
 
-  var b = { ijungta: true, token: '', adresas: '', prievadas: 0 };
-  try {
-    var s = JSON.parse(fs.readFileSync(FAILAS, 'utf8'));
-    b.ijungta = s.ijungta !== false; b.token = s.token || ''; b.adresas = s.prievadas ? s.adresas : ''; b.prievadas = s.prievadas || 0;
-  } catch (e) { /* pirmas paleidimas */ }
-  function saugoti() { try { fs.writeFileSync(FAILAS, JSON.stringify(b)); } catch (e) { klaida = 'Nepavyko issaugoti: ' + e.message; } }
-
-  var laikrodis, klaida = '', leista = !!b.prievadas, atmesta = false, spotify = false, nuo = 0, paskutinis = 0, siunciama = false, prasoma = false;
-
-  /* Is paties televizoriaus veikia nesifruotas 8001 prievadas; 8002 lieka atsargai. */
-  function adresai() {
-    var a = [TV], n = os.networkInterfaces();
-    Object.keys(n).forEach(function (k) {
-      n[k].forEach(function (i) { if ((i.family === 'IPv4' || i.family === 4) && !i.internal && a.indexOf(i.address) < 0) a.push(i.address); });
-    });
-    return a.map(function (x) { return { a: x, p: 8001 }; }).concat(a.map(function (x) { return { a: x, p: 8002 }; }));
+  /* ---- sdb protokolas (tas pats, kuri naudoja kurejo irankiai) ---- */
+  function paketas(k, a, b, d) {
+    d = d || tuscias(0);
+    var p = tuscias(24 + d.length), c = buf(k).readUInt32LE(0), s = 0, i;
+    for (i = 0; i < d.length; i++) s = (s + d[i]) >>> 0;
+    p.writeUInt32LE(c, 0); p.writeUInt32LE(a, 4); p.writeUInt32LE(b, 8); p.writeUInt32LE(d.length, 12);
+    p.writeUInt32LE(s, 16); p.writeUInt32LE((c ^ 0xffffffff) >>> 0, 20); d.copy(p, 24);
+    return p;
   }
-
-  function arSpotify(cb) {
-    var baigta = false;
-    function gal(v) { if (!baigta) { baigta = true; cb(v); } }
-    var r = http.get({ host: TV, port: 8001, path: '/api/v2/applications/' + SPOTIFY }, function (res) {
-      var t = ''; res.on('data', function (d) { t += d; });
-      res.on('end', function () { try { gal(JSON.parse(t).visible === true); } catch (e) { gal(false); } });
-    });
-    r.on('error', function () { gal(false); });
-    r.setTimeout(5000, function () { r.abort(); gal(false); });
-  }
-
-  function kadras(op, tekstas) {
-    var d = Buffer.from(tekstas, 'utf8'), k = crypto.randomBytes(4), h;
-    if (d.length < 126) { h = Buffer.from([0x80 | op, 0x80 | d.length]); }
-    else { h = Buffer.from([0x80 | op, 0x80 | 126, d.length >> 8, d.length & 255]); }
-    for (var i = 0; i < d.length; i++) d[i] ^= k[i % 4];
-    return Buffer.concat([h, k, d]);
-  }
-
-  /* Prisijungia kaip pultelis; jei mygtukas nurodytas, ji paspaudzia. */
-  function pultelis(mygtukas, laukti, cb, kur) {
-    if (siunciama) return cb('uzimta');
-    siunciama = true;
-    kur = kur || { a: b.adresas || TV, p: b.prievadas || 8001 };
-    var baigta = false, buf = Buffer.alloc(0), prisijungta = false, laikas;
-    var kelias = '/api/v2/channels/samsung.remote.control?name=' + encodeURIComponent(Buffer.from(VARDAS, 'utf8').toString('base64')) +
-      (b.token && kur.p === 8002 ? '&token=' + encodeURIComponent(b.token) : '');
-    var l = kur.p === 8002 ? tls.connect({ host: kur.a, port: 8002, rejectUnauthorized: false }, pradzia) : net.connect({ host: kur.a, port: kur.p }, pradzia);
-    function pradzia() {
-      l.write('GET ' + kelias + ' HTTP/1.1\r\nHost: ' + kur.a + ':' + kur.p + '\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: ' +
-        crypto.randomBytes(16).toString('base64') + '\r\nSec-WebSocket-Version: 13\r\n\r\n');
-    }
-    function pabaiga(k) {
-      if (baigta) return;
-      baigta = true; siunciama = false; clearTimeout(laikas);
-      try { l.end(); l.destroy(); } catch (e) { /* jau uzdaryta */ }
-      cb(k);
-    }
-    laikas = setTimeout(function () { pabaiga('Televizorius neatsake'); }, laukti);
-    l.on('error', function (e) { pabaiga(e.message); });
-    l.on('close', function () { pabaiga('Rysys nutruko'); });
+  function sdb(cb) {
+    var l = net.connect({ host: TV, port: 26101 }), g = tuscias(0), srautai = {}, kitas = 1, max = 4096, baigta = false;
+    function pabaiga(e) { if (baigta) return; baigta = true; cb(e); Object.keys(srautai).forEach(function (k) { srautai[k].uzdaryta(); }); }
+    l.setTimeout(20000, function () { if (!baigta) { l.destroy(); pabaiga('sdb neatsako'); } });
+    l.on('error', function (e) { pabaiga('sdb ' + e.code); });
+    l.on('close', function () { pabaiga('sdb rysys nutruko'); Object.keys(srautai).forEach(function (k) { srautai[k].uzdaryta(); }); });
+    l.on('connect', function () { l.write(paketas('CNXN', 0x01000000, 4096, buf('host::\0'))); });
+    var rysys = {
+      baik: function () { baigta = true; l.end(); },
+      atidaryk: function (paslauga, duomenys, galas) {
+        var id = kitas++, s = { nuotolinis: 0, eile: [], laukia: false, baigtas: false };
+        s.siusk = function (d) { while (d.length) { s.eile.push(d.slice(0, max)); d = d.slice(max); } s.stumk(); };
+        s.stumk = function () { if (s.laukia || !s.nuotolinis || !s.eile.length) return; s.laukia = true; l.write(paketas('WRTE', id, s.nuotolinis, s.eile.shift())); };
+        s.gauta = duomenys;
+        s.uzdaryta = function () { if (s.baigtas) return; s.baigtas = true; delete srautai[id]; galas(); };
+        srautai[id] = s; l.write(paketas('OPEN', id, 0, buf(paslauga + '\0')));
+        return s;
+      }
+    };
     l.on('data', function (d) {
-      buf = Buffer.concat([buf, d]);
-      if (!prisijungta) {
-        var g = buf.indexOf('\r\n\r\n');
-        if (g < 0) return;
-        if (buf.slice(0, 12).toString() !== 'HTTP/1.1 101') return pabaiga('Televizorius atmete rysi');
-        prisijungta = true; buf = buf.slice(g + 4);
-      }
-      while (!baigta && buf.length >= 2) {
-        var op = buf[0] & 15, n = buf[1] & 127, p = 2;
-        if (n === 126) { if (buf.length < 4) return; n = buf.readUInt16BE(2); p = 4; }
-        else if (n === 127) { if (buf.length < 10) return; n = buf.readUInt32BE(6); p = 10; }
-        if (buf.length < p + n) return;
-        var t = buf.slice(p, p + n).toString('utf8'); buf = buf.slice(p + n);
-        if (op === 8) return pabaiga('Televizorius uzdare rysi');
-        if (op === 1) zinute(t);
+      g = Buffer.concat([g, d]);
+      while (g.length >= 24) {
+        var n = g.readUInt32LE(12); if (g.length < 24 + n) return;
+        var k = g.slice(0, 4).toString(), a = g.readUInt32LE(4), b = g.readUInt32LE(8), t = g.slice(24, 24 + n), s = srautai[b];
+        g = g.slice(24 + n);
+        if (k === 'CNXN') { max = Math.min(4096, b || 4096); if (!baigta) { baigta = true; l.setTimeout(0); cb(null, rysys); } }
+        else if (k === 'AUTH') { l.destroy(); pabaiga('sdb reikalauja leidimo'); }
+        else if (k === 'OKAY' && s) { s.nuotolinis = a; s.laukia = false; s.stumk(); }
+        else if (k === 'WRTE' && s) { l.write(paketas('OKAY', b, a)); s.gauta(t); }
+        else if (k === 'CLSE' && s) { l.write(paketas('CLSE', b, a)); s.uzdaryta(); }
       }
     });
-    function zinute(t) {
-      var m; try { m = JSON.parse(t); } catch (e) { return; }
-      if (m.event === 'ms.channel.unauthorized') { b.token = ''; b.prievadas = 0; leista = false; saugoti(); return pabaiga('Leidimas neduotas'); }
-      if (m.event === 'ms.channel.timeOut') { return pabaiga('Leidimo langas uzsidare'); }
-      if (m.event !== 'ms.channel.connect') return;
-      if (m.data && m.data.token && String(m.data.token) !== b.token) b.token = String(m.data.token);
-      if (!leista || b.adresas !== kur.a || b.prievadas !== kur.p) { b.adresas = kur.a; b.prievadas = kur.p; saugoti(); }
-      leista = true; atmesta = false;
-      if (!mygtukas) return pabaiga('');
-      l.write(kadras(1, JSON.stringify({ method: 'ms.remote.control', params: { Cmd: 'Click', DataOfCmd: mygtukas, Option: 'false', TypeOfRemote: 'SendRemoteKey' } })));
-      setTimeout(function () { paskutinis = Date.now(); pabaiga(''); }, 500);
-    }
   }
-
-  function leidimas() {
-    if (prasoma || leista) return;
-    if (siunciama) { setTimeout(leidimas, 500); return; }
-    var a = adresai(), kl = [];
-    prasoma = true; atmesta = false;
-    (function kitas(i) {
-      if (i >= a.length) { prasoma = false; atmesta = true; klaida = kl.join('; '); return; }
-      pultelis('', 35000, function (k) {
-        if (!k) { prasoma = false; klaida = ''; ciklas(); return; }
-        kl.push(a[i].a + ':' + a[i].p + ' ' + k); kitas(i + 1);
-      }, a[i]);
-    })(0);
+  function ikelk(r, failas, cb) {
+    var ats = tuscias(0), baigta = false;
+    function gala(e) { if (!baigta) { baigta = true; cb(e); } }
+    var s = r.atidaryk('sync:', function (t) {
+      ats = Buffer.concat([ats, t]); if (ats.length < 8) return;
+      var k = ats.slice(0, 4).toString(); gala(k === 'OKAY' ? null : 'ikelti nepavyko: ' + ats.slice(8).toString());
+    }, function () { gala('ikelimas nutruko'); });
+    function dalis(k, n, d) { var h = tuscias(8); h.write(k, 0); h.writeUInt32LE(n, 4); return d ? Buffer.concat([h, d]) : h; }
+    var kur = buf(KELIAS + ',33261'), v = [dalis('SEND', kur.length, kur)], i;
+    for (i = 0; i < failas.length; i += 4000) v.push(dalis('DATA', Math.min(4000, failas.length - i), failas.slice(i, i + 4000)));
+    v.push(dalis('DONE', Math.floor(Date.now() / 1000)));
+    s.siusk(Buffer.concat(v));
   }
-
-  function ciklas() {
-    if (!b.ijungta || !leista) return;
-    arSpotify(function (v) {
-      spotify = v;
-      if (!v) { nuo = 0; return; }
-      if (!nuo) nuo = Date.now();
-      if (Date.now() - nuo > RIBA) return;
-      pultelis(MYGTUKAS, 10000, function (k) { klaida = k; });
+  function diek(failas) {
+    busena = 'diegiu'; zurnalas = '';
+    function gala(e) { busena = e ? 'klaida' : 'idiegta'; if (e) rasyk(e); }
+    sdb(function (e, r) {
+      if (e) return gala(e);
+      rasyk('prisijungta');
+      ikelk(r, failas, function (e2) {
+        if (e2) { r.baik(); return gala(e2); }
+        rasyk('ikelta ' + failas.length + ' B');
+        var t = '', baigta = false, riba = setTimeout(function () { pab('diegimas uztruko per ilgai'); }, 90000);
+        function pab(k) {
+          if (baigta) return; baigta = true; clearTimeout(riba); r.baik(); rasyk(t);
+          gala(k || (/fail|error|not allowed|invalid/i.test(t) ? 'televizorius atmete paketa' : (/install completed|key\[end\] val\[ok\]|spend time/i.test(t) ? null : 'neaiskus atsakymas')));
+        }
+        r.atidaryk('shell:0 vd_appinstall ' + PAKETAS + ' ' + KELIAS, function (d) { t += d.toString(); if (/spend time/i.test(t)) setTimeout(pab, 300); }, function () { pab(); });
+      });
     });
   }
 
-  function busena() {
-    return JSON.stringify({ ijungta: b.ijungta, leista: leista, atmesta: atmesta, spotify: spotify, paskutinis: paskutinis, klaida: klaida, versija: VERSIJA, prievadas: b.prievadas });
+  /* ---- HTTP: busena visiems namu tinkle, diegimas tik su parasu ---- */
+  function parasasTinka(d, p) {
+    try { var v = crypto.createVerify('RSA-SHA256'); v.update(d); return v.verify(RAKTAS, p, 'base64'); } catch (e) { return false; }
   }
-
-  /* Is namu tinklo galima tik perskaityti busena; keisti galima tik is televizoriaus. */
-  var srv = http.createServer(function (req, res) {
-    var vietinis = /^(::ffff:)?127\.0\.0\.1$/.test(req.socket.remoteAddress || '');
-    if (!vietinis && req.method !== 'GET') { res.writeHead(403); return res.end(); }
-    if (req.method === 'POST' && req.url === '/baigti') { clearInterval(laikrodis); b.ijungta = false; leista = false; res.end(); srv.close(); return; }
-    if (req.method === 'POST' && req.url === '/jungiklis') { b.ijungta = !b.ijungta; nuo = 0; saugoti(); if (b.ijungta && !leista) leidimas(); }
-    else if (req.method === 'POST' && req.url === '/leidimas') { leidimas(); }
-    res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store' });
-    res.end(busena());
+  srv = http.createServer(function (q, r) {
+    var vietinis = /^(::ffff:)?127\.0\.0\.1$/.test(q.socket.remoteAddress || '');
+    function atsakyk(k) { r.writeHead(k, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); r.end(JSON.stringify({ versija: VERSIJA, busena: busena, zurnalas: zurnalas })); }
+    if (q.method === 'GET') return atsakyk(200);
+    if (q.method === 'POST' && q.url === '/baigti' && vietinis) { atsakyk(200); srv.close(); return; }
+    if (q.method !== 'POST' || q.url !== '/diegti') return atsakyk(404);
+    if (busena === 'diegiu') return atsakyk(409);
+    var v = [], n = 0, per = false;
+    q.on('data', function (d) { n += d.length; if (n > RIBA) { per = true; q.destroy(); } else v.push(d); });
+    q.on('end', function () {
+      if (per) return;
+      var d = Buffer.concat(v);
+      if (!d.length || !parasasTinka(d, String(q.headers['x-parasas'] || ''))) return atsakyk(403);
+      diek(d); atsakyk(202);
+    });
   });
-  srv.on('error', function () { /* kita kopija jau veikia, sita nieko nedaro */ });
-  srv.listen(PORTAS, '0.0.0.0', function () {
-    if (!leista) leidimas();
-    laikrodis = setInterval(ciklas, KAS); ciklas();
-  });
+  srv.on('error', function () {});
+  srv.listen(PORTAS, '0.0.0.0');
 })();

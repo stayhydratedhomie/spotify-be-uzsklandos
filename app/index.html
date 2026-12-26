@@ -7,33 +7,32 @@ h1{font-size:84px;line-height:1.05;margin:0 0 28px;font-weight:700}
 p{font-size:34px;line-height:1.45;margin:0 0 56px;max-width:1200px;color:#c9c8bf}
 button{align-self:flex-start;font:inherit;font-size:36px;font-weight:700;padding:26px 48px;border:0;background:#f3f1ea;color:#10130f;outline:6px solid #3fa35b;outline-offset:6px}
 </style></head><body>
-<h1 id="a">Jungiuosi…</h1><p id="t"></p><button id="m" autofocus>Palauk</button>
+<h1 id="a">Jungiuosi…</h1><p id="t"></p><button id="m" autofocus>Grįžti</button>
 <script>
 /* TizenBrew tarnybas laiko atmintyje iki televizoriaus perkrovimo, todel sis langas
  * pats paprasys paleisti butent savo versija (GitHub zyma), jei veikia ne ta. */
-var V='1.0.3',ADR='http://127.0.0.1:8099',MODULIS='gh/stayhydratedhomie/spotify-be-uzsklandos@'+V;
-var A=document.getElementById('a'),T=document.getElementById('t'),M=document.getElementById('m'),kelias='/jungiklis',bandyta=0,kada=0;
+var V='1.1.0',ADR='http://127.0.0.1:8101',MODULIS='gh/stayhydratedhomie/spotify-be-uzsklandos@'+V;
+var A=document.getElementById('a'),T=document.getElementById('t'),M=document.getElementById('m'),bandyta=0,kada=0;
 function rodyk(s){
-  if(s.ijungta&&!s.leista){A.textContent='Reikia leidimo';T.textContent=s.atmesta?'Televizorius leidimo nedavė. '+(s.klaida||''):'Jei atsiras klausimas, pasirink „Allow“. To reikia tik vieną kartą.';M.textContent='Klausti dar kartą';kelias='/leidimas'}
-  else{kelias='/jungiklis';
-  A.textContent=s.ijungta?'Užsklanda sustabdyta':'Užsklanda veikia';
-  T.textContent=s.ijungta?'Kol ekrane atidarytas Spotify, užsklanda neįsijungs. Spausk Home ir atidaryk Spotify.':'Užsklanda įsijungs kaip įprastai, po maždaug 2 minučių.';
-  if(s.klaida)T.textContent+=' Paskutinė klaida: '+s.klaida;
-  M.textContent=s.ijungta?'Leisti užsklandą':'Sustabdyti užsklandą'}
-  T.textContent+=' (versija '+s.versija+')';
+  var k={laukia:['Paruošta','Programėlę „Vaizdai“ dabar įdiegs kompiuteris. Nieko spausti nereikia.'],
+    diegiu:['Diegiu „Vaizdai“…','Tai užtrunka iki minutės.'],
+    idiegta:['„Vaizdai“ įdiegta','Šito lango nebereikia.'],
+    klaida:['Įdiegti nepavyko',(s.zurnalas||'').slice(-300)]}[s.busena]||['',''];
+  A.textContent=k[0];T.textContent=k[1]+' (versija '+s.versija+')';
 }
 function paleisk(){
   if(Date.now()-kada<10000)return;
   kada=Date.now();bandyta++;
-  A.textContent='Paleidžiu tarnybą…';T.textContent=bandyta>2?'Užtrunka ilgiau nei įprastai (bandymas '+bandyta+'). Patikrink, ar televizorius turi internetą.':'';M.textContent='Palauk';
+  A.textContent='Paleidžiu tarnybą…';T.textContent=bandyta>2?'Užtrunka ilgiau nei įprastai (bandymas '+bandyta+'). Patikrink, ar televizorius turi internetą.':'';
   try{var w=new WebSocket('ws://127.0.0.1:8081');
   w.onopen=function(){w.send(JSON.stringify({type:6,payload:{fullName:MODULIS,serviceFile:'service.js'}}));setTimeout(function(){w.close()},1500)};
   w.onerror=function(){T.textContent='TizenBrew neatsako. Uždaryk ir vėl atidaryk TizenBrew.'}}catch(e){T.textContent='Klaida: '+e.message}
 }
-function klausk(metodas,k){var x=new XMLHttpRequest();x.open(metodas,ADR+k);x.timeout=4000;
-x.onload=function(){var s;try{s=JSON.parse(x.responseText)}catch(e){return}if(s.versija!==V){var y=new XMLHttpRequest();y.open('POST',ADR+'/baigti');y.onloadend=function(){setTimeout(paleisk,800)};y.send();return}bandyta=0;rodyk(s)};
+function klausk(){var x=new XMLHttpRequest();x.open('GET',ADR+'/');x.timeout=4000;
+x.onload=function(){var s;try{s=JSON.parse(x.responseText)}catch(e){return}
+if(s.versija!==V){var y=new XMLHttpRequest();y.open('POST',ADR+'/baigti');y.onloadend=function(){setTimeout(paleisk,800)};y.send();return}bandyta=0;rodyk(s)};
 x.onerror=x.ontimeout=paleisk;x.send()}
-M.onclick=function(){klausk('POST',kelias)};
+M.onclick=function(){history.back()};
 document.addEventListener('keydown',function(e){if(e.keyCode===13){e.preventDefault();M.click()}else if(e.keyCode===10009){history.back()}});
-M.focus();klausk('GET','/');setInterval(function(){klausk('GET','/')},3000);
+M.focus();klausk();setInterval(klausk,2000);
 </script></body></html>

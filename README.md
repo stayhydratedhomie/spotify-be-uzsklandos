@@ -1,7 +1,7 @@
 # Spotify be užsklandos
 
-TizenBrew modulis Samsung televizoriams. Kol ekrane atidarytas Spotify, kas 45 sekundes nusiunčia žalią pultelio mygtuką, todėl televizoriaus užsklanda neįsijungia.
+TizenBrew modulis Samsung televizoriams. Jis pačiame televizoriuje įdiegia programėlę „Vaizdai“, kurią kompiuteris atsiunčia namų tinklu. Priimamas tik autoriaus raktu pasirašytas failas.
 
-TizenBrew modulių lange pridėk kaip GitHub modulį: `stayhydratedhomie/spotify-be-uzsklandos`. Pirmą kartą televizorius paklaus leidimo.
+Iki 1.0.3 versijos modulis bandė stabdyti užsklandą siųsdamas žalią pultelio mygtuką. Televizorius savo paties prašymams leidimo neduoda, todėl to kelio atsisakyta.
 
-A TizenBrew module that keeps the Samsung TV screen saver away while the Spotify app is on screen.
+A TizenBrew module that installs one companion app on the TV. The package comes over the local network and must be signed with the author's key.
