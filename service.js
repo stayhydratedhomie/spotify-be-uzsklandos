@@ -1,10 +1,10 @@
-/* Vaizdai: TizenBrew tarnyba, kuri televizoriuje idiegia viena programele (org.vaizdai.tv).
+/* Vaizdai: TizenBrew tarnyba, kuri televizoriuje idiegia autoriaus programeles (org.vaizdai.*).
  * Paketa atsiuncia kompiuteris namu tinkle. Priimamas TIK autoriaus raktu pasirasytas failas,
  * todel niekas kitas tinkle nieko idiegti negali. Tik ES5, tik Node moduliai. */
 (function () {
   'use strict';
   var http = require('http'), net = require('net'), crypto = require('crypto');
-  var VERSIJA = '1.1.0', PORTAS = 8101, PAKETAS = 'org.vaizdai.tv', RIBA = 30 * 1024 * 1024;
+  var VERSIJA = '1.2.0', PORTAS = 8111, RIBA = 30 * 1024 * 1024;
   var KELIAS = '/home/owner/share/tmp/sdk_tools/vaizdai.tpk';
   var TV = (typeof process !== 'undefined' && process.env && process.env.SDB_HOST) || '127.0.0.1';
   var RAKTAS = ['-----BEGIN PUBLIC KEY-----',
@@ -16,7 +16,7 @@
     'Sr6lHKrmwn/kZp+CE1H57no0W1b256026QTcEN/g9O6Wiau3VTt8xLtPhGbmCsE1',
     '2wIDAQAB',
     '-----END PUBLIC KEY-----'].join('\n');
-  var busena = 'laukia', zurnalas = '', srv;
+  var busena = 'laukia', zurnalas = '', programa = '', srv;
 
   function buf(x, e) { return Buffer.from ? Buffer.from(x, e) : new Buffer(x, e); }
   function tuscias(n) { return Buffer.alloc ? Buffer.alloc(n) : new Buffer(n); }
@@ -77,8 +77,8 @@
     v.push(dalis('DONE', Math.floor(Date.now() / 1000)));
     s.siusk(Buffer.concat(v));
   }
-  function diek(failas) {
-    busena = 'diegiu'; zurnalas = '';
+  function diek(vardas, failas) {
+    busena = 'diegiu'; zurnalas = ''; programa = vardas;
     function gala(e) { busena = e ? 'klaida' : 'idiegta'; if (e) rasyk(e); }
     sdb(function (e, r) {
       if (e) return gala(e);
@@ -91,18 +91,19 @@
           if (baigta) return; baigta = true; clearTimeout(riba); r.baik(); rasyk(t);
           gala(k || (/fail|error|not allowed|invalid/i.test(t) ? 'televizorius atmete paketa' : (/install completed|key\[end\] val\[ok\]|spend time/i.test(t) ? null : 'neaiskus atsakymas')));
         }
-        r.atidaryk('shell:0 vd_appinstall ' + PAKETAS + ' ' + KELIAS, function (d) { t += d.toString(); if (/spend time/i.test(t)) setTimeout(pab, 300); }, function () { pab(); });
+        r.atidaryk('shell:0 vd_appinstall ' + vardas + ' ' + KELIAS, function (d) { t += d.toString(); if (/spend time/i.test(t)) setTimeout(pab, 300); }, function () { pab(); });
       });
     });
   }
 
   /* ---- HTTP: busena visiems namu tinkle, diegimas tik su parasu ---- */
-  function parasasTinka(d, p) {
-    try { var v = crypto.createVerify('RSA-SHA256'); v.update(d); return v.verify(RAKTAS, p, 'base64'); } catch (e) { return false; }
+  /* Parasas dengia ir varda, ir faila: kito vardo tam paciam failui priskirti negalima. */
+  function parasasTinka(vardas, d, p) {
+    try { var v = crypto.createVerify('RSA-SHA256'); v.update(buf(vardas + '\n')); v.update(d); return v.verify(RAKTAS, p, 'base64'); } catch (e) { return false; }
   }
   srv = http.createServer(function (q, r) {
     var vietinis = /^(::ffff:)?127\.0\.0\.1$/.test(q.socket.remoteAddress || '');
-    function atsakyk(k) { r.writeHead(k, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); r.end(JSON.stringify({ versija: VERSIJA, busena: busena, zurnalas: zurnalas })); }
+    function atsakyk(k) { r.writeHead(k, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' }); r.end(JSON.stringify({ versija: VERSIJA, busena: busena, programa: programa, zurnalas: zurnalas })); }
     if (q.method === 'GET') return atsakyk(200);
     if (q.method === 'POST' && q.url === '/baigti' && vietinis) { atsakyk(200); srv.close(); return; }
     if (q.method !== 'POST' || q.url !== '/diegti') return atsakyk(404);
@@ -111,9 +112,10 @@
     q.on('data', function (d) { n += d.length; if (n > RIBA) { per = true; q.destroy(); } else v.push(d); });
     q.on('end', function () {
       if (per) return;
-      var d = Buffer.concat(v);
-      if (!d.length || !parasasTinka(d, String(q.headers['x-parasas'] || ''))) return atsakyk(403);
-      diek(d); atsakyk(202);
+      var d = Buffer.concat(v), vardas = String(q.headers['x-paketas'] || '');
+      if (!d.length || !/^org\.vaizdai\.[a-z0-9]{1,20}$/.test(vardas) || !parasasTinka(vardas, d, String(q.headers['x-parasas'] || ''))) return atsakyk(403);
+      if (busena === 'diegiu') return atsakyk(409);
+      diek(vardas, d); atsakyk(202);
     });
   });
   srv.on('error', function () {});

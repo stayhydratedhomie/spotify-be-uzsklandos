@@ -11,12 +11,12 @@ button{align-self:flex-start;font:inherit;font-size:36px;font-weight:700;padding
 <script>
 /* TizenBrew tarnybas laiko atmintyje iki televizoriaus perkrovimo, todel sis langas
  * pats paprasys paleisti butent savo versija (GitHub zyma), jei veikia ne ta. */
-var V='1.1.0',ADR='http://127.0.0.1:8101',MODULIS='gh/stayhydratedhomie/spotify-be-uzsklandos@'+V;
+var V='1.2.0',ADR='http://127.0.0.1:8111',MODULIS='gh/stayhydratedhomie/spotify-be-uzsklandos@'+V;
 var A=document.getElementById('a'),T=document.getElementById('t'),M=document.getElementById('m'),bandyta=0,kada=0;
 function rodyk(s){
-  var k={laukia:['Paruošta','Programėlę „Vaizdai“ dabar įdiegs kompiuteris. Nieko spausti nereikia.'],
-    diegiu:['Diegiu „Vaizdai“…','Tai užtrunka iki minutės.'],
-    idiegta:['„Vaizdai“ įdiegta','Šito lango nebereikia.'],
+  var k={laukia:['Paruošta','Programėlę dabar įdiegs kompiuteris. Nieko spausti nereikia.'],
+    diegiu:['Diegiu…','Tai užtrunka iki minutės.'],
+    idiegta:['Įdiegta','Šito lango nebereikia.'],
     klaida:['Įdiegti nepavyko',(s.zurnalas||'').slice(-300)]}[s.busena]||['',''];
   A.textContent=k[0];T.textContent=k[1]+' (versija '+s.versija+')';
 }

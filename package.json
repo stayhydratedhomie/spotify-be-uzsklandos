@@ -1,7 +1,7 @@
 {
   "name": "spotify-be-uzsklandos",
-  "version": "1.1.0",
-  "description": "Įdiegia programėlę „Vaizdai“ į Samsung televizorių tiesiai iš namų tinklo.",
+  "version": "1.2.0",
+  "description": "Įdiegia autoriaus programėles į Samsung televizorių tiesiai iš namų tinklo.",
   "packageType": "app",
   "appName": "Spotify be užsklandos",
   "appPath": "app/index.html",
